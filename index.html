@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Translux — Recibos</title>
+<meta name="description" content="Emissão de recibos de prestação de serviço — Translux Transporte Executivo">
+<meta name="theme-color" content="#0B1B3F">
+<link rel="manifest" href="assets/manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="icon" href="assets/icons/icon-192.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="appbar no-print">
+  <img src="assets/logo-translux.png" alt="Translux" class="appbar-logo">
+  <span class="appbar-title">Recibos</span>
+</header>
+
+<main class="layout">
+
+  <section class="panel form-panel no-print">
+    <form id="reciboForm" autocomplete="off">
+
+      <div class="field">
+        <label for="nomePagador">Nome de quem pagou</label>
+        <input type="text" id="nomePagador" placeholder="Ex: Débora Patrícia Serra">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="tipoDocumento">Documento</label>
+          <select id="tipoDocumento">
+            <option value="CPF">CPF</option>
+            <option value="RG">RG</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="numeroDocumento">Número do documento</label>
+          <input type="text" id="numeroDocumento" placeholder="Ex: 123.456.789-00">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="valor">Valor (R$)</label>
+        <div class="currency-input">
+          <span class="prefix">R$</span>
+          <input type="text" inputmode="decimal" id="valor" placeholder="0,00">
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label-row">
+          <label for="valorExtenso">Valor por extenso</label>
+          <button type="button" id="btnRecalcExtenso" class="link-btn" title="Recalcular a partir do valor">↺ recalcular</button>
+        </div>
+        <textarea id="valorExtenso" rows="2" placeholder="seiscentos e quarenta reais"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="descricaoServico">Descrição do serviço prestado</label>
+        <textarea id="descricaoServico" rows="3" placeholder="Ex: translado Aeroporto de Guarulhos"></textarea>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="cidade">Cidade</label>
+          <input type="text" id="cidade">
+        </div>
+        <div class="field">
+          <label for="dataRecibo">Data</label>
+          <input type="date" id="dataRecibo">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Assinatura</label>
+        <div class="signature-box" id="signatureDropzone">
+          <img id="assinaturaPreviewImg" src="assets/assinatura-padrao.png" alt="Assinatura atual" class="signature-preview">
+          <div class="signature-actions">
+            <button type="button" id="btnTrocarAssinatura" class="btn btn-secondary">Trocar assinatura</button>
+            <input type="file" id="inputAssinatura" accept="image/png,image/jpeg" hidden>
+            <span class="hint">ou arraste uma imagem PNG aqui</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="nomeResponsavel">Nome do responsável pelo serviço</label>
+        <input type="text" id="nomeResponsavel" placeholder="Ex: Pedro da Silva">
+      </div>
+
+      <div class="field">
+        <label>Número do recibo</label>
+        <div class="receipt-number-display" id="numeroReciboDisplay">#0001</div>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="btnPdf" class="btn btn-primary">Gerar PDF</button>
+        <button type="button" id="btnNovo" class="btn btn-ghost">Novo Recibo</button>
+      </div>
+      <p class="hint actions-hint">Na janela que abrir, escolha "Salvar como PDF" em Destino.</p>
+    </form>
+
+    <section class="history">
+      <h2>Histórico de recibos</h2>
+      <p class="history-empty" id="historyEmpty">Nenhum recibo emitido ainda.</p>
+      <ul id="historyList" class="history-list"></ul>
+    </section>
+  </section>
+
+  <section class="panel preview-panel">
+    <div class="receipt" id="reciboPreview">
+      <header class="receipt-header">
+        <img src="assets/logo-translux.png" alt="Translux" class="receipt-logo">
+        <div class="receipt-number">Recibo Nº <span id="pvNumero">0001</span></div>
+      </header>
+      <div class="receipt-divider"></div>
+
+      <div class="receipt-value-badge"><span id="pvValor">R$ 0,00</span></div>
+
+      <p class="receipt-text">
+        Recebi (emos) de <strong id="pvNome">_____________________</strong><span id="pvDocumento"></span> a quantia de
+        <strong id="pvExtenso">_____________________</strong>, correspondente a
+        <span id="pvDescricao">_____________________</span>, e para clareza firmo (amos) o presente.
+      </p>
+
+      <p class="receipt-location-date"><span id="pvCidade">Indaiatuba</span>, <span id="pvData">—</span>.</p>
+
+      <div class="receipt-signature">
+        <img id="pvAssinaturaImg" src="assets/assinatura-padrao.png" alt="Assinatura" class="signature-img">
+        <div class="signature-line"></div>
+        <div class="signature-name" id="pvResponsavel">Nome do responsável</div>
+      </div>
+
+      <footer class="receipt-footer">
+        <div id="pvRazaoSocial"></div>
+        <div id="pvRodapeInfo"></div>
+      </footer>
+    </div>
+  </section>
+
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>
