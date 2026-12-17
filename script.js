@@ -118,57 +118,139 @@
     return ', portador do ' + tipo + ' nº ' + numero;
   }
 
+  // ---------- Armazenamento dos recibos (IndexedDB, no aparelho) ----------
+  // Toda leitura/escrita de recibos passa por este objeto. Para trocar por um
+  // armazenamento na nuvem no futuro, basta reimplementar estes métodos.
+  const Store = (function () {
+    const DB_NAME = 'translux-recibos';
+    const STORE = 'recibos';
+    let dbPromise = null;
+
+    function abrir() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) { reject(new Error('IndexedDB indisponível')); return; }
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'numero' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+
+    function tx(modo, fn) {
+      return abrir().then((db) => new Promise((resolve, reject) => {
+        const t = db.transaction(STORE, modo);
+        const os = t.objectStore(STORE);
+        let resultado;
+        const r = fn(os);
+        if (r) r.onsuccess = () => { resultado = r.result; };
+        t.oncomplete = () => resolve(resultado);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error);
+      }));
+    }
+
+    return {
+      listar: () => tx('readonly', (os) => os.getAll()).then((lista) => lista || []),
+      salvar: (recibo) => tx('readwrite', (os) => os.put(recibo)),
+      salvarVarios: (lista) => tx('readwrite', (os) => { lista.forEach((r) => os.put(r)); }),
+      excluir: (numero) => tx('readwrite', (os) => os.delete(numero))
+    };
+  })();
+
   // ---------- Referências DOM ----------
+  const $ = (id) => document.getElementById(id);
   const el = {
-    nomePagador: document.getElementById('nomePagador'),
-    tipoDocumento: document.getElementById('tipoDocumento'),
-    numeroDocumento: document.getElementById('numeroDocumento'),
-    valor: document.getElementById('valor'),
-    valorExtenso: document.getElementById('valorExtenso'),
-    btnRecalcExtenso: document.getElementById('btnRecalcExtenso'),
-    descricaoServico: document.getElementById('descricaoServico'),
-    cidade: document.getElementById('cidade'),
-    dataRecibo: document.getElementById('dataRecibo'),
-    nomeResponsavel: document.getElementById('nomeResponsavel'),
-    numeroReciboDisplay: document.getElementById('numeroReciboDisplay'),
-    assinaturaPreviewImg: document.getElementById('assinaturaPreviewImg'),
-    inputAssinatura: document.getElementById('inputAssinatura'),
-    btnTrocarAssinatura: document.getElementById('btnTrocarAssinatura'),
-    signatureDropzone: document.getElementById('signatureDropzone'),
-    btnPdf: document.getElementById('btnPdf'),
-    btnNovo: document.getElementById('btnNovo'),
-    historyList: document.getElementById('historyList'),
-    historyEmpty: document.getElementById('historyEmpty'),
-    reciboPreview: document.getElementById('reciboPreview'),
-    pvNumero: document.getElementById('pvNumero'),
-    pvValor: document.getElementById('pvValor'),
-    pvNome: document.getElementById('pvNome'),
-    pvDocumento: document.getElementById('pvDocumento'),
-    pvExtenso: document.getElementById('pvExtenso'),
-    pvDescricao: document.getElementById('pvDescricao'),
-    pvCidade: document.getElementById('pvCidade'),
-    pvData: document.getElementById('pvData'),
-    pvAssinaturaImg: document.getElementById('pvAssinaturaImg'),
-    pvResponsavel: document.getElementById('pvResponsavel'),
-    pvRazaoSocial: document.getElementById('pvRazaoSocial'),
-    pvRodapeInfo: document.getElementById('pvRodapeInfo')
+    nomePagador: $('nomePagador'),
+    tipoDocumento: $('tipoDocumento'),
+    numeroDocumento: $('numeroDocumento'),
+    valor: $('valor'),
+    valorExtenso: $('valorExtenso'),
+    btnRecalcExtenso: $('btnRecalcExtenso'),
+    descricaoServico: $('descricaoServico'),
+    cidade: $('cidade'),
+    dataRecibo: $('dataRecibo'),
+    nomeResponsavel: $('nomeResponsavel'),
+    numeroReciboDisplay: $('numeroReciboDisplay'),
+    editBanner: $('editBanner'),
+    editBannerNumero: $('editBannerNumero'),
+    assinaturaPreviewImg: $('assinaturaPreviewImg'),
+    inputAssinatura: $('inputAssinatura'),
+    btnTrocarAssinatura: $('btnTrocarAssinatura'),
+    signatureDropzone: $('signatureDropzone'),
+    btnPdf: $('btnPdf'),
+    btnNovo: $('btnNovo'),
+    viewEmitir: $('viewEmitir'),
+    viewHistorico: $('viewHistorico'),
+    tabs: document.querySelectorAll('.tab'),
+    histCount: $('histCount'),
+    histBusca: $('histBusca'),
+    historyList: $('historyList'),
+    historyEmpty: $('historyEmpty'),
+    historyResumo: $('historyResumo'),
+    btnExportar: $('btnExportar'),
+    btnImportar: $('btnImportar'),
+    inputImportar: $('inputImportar'),
+    storageAviso: $('storageAviso'),
+    sheet: $('reciboSheet'),
+    sheetNumero: $('sheetNumero'),
+    sheetValor: $('sheetValor'),
+    sheetNome: $('sheetNome'),
+    sheetDoc: $('sheetDoc'),
+    sheetDescricao: $('sheetDescricao'),
+    sheetData: $('sheetData'),
+    sheetResponsavel: $('sheetResponsavel'),
+    sheetPdf: $('sheetPdf'),
+    sheetEditar: $('sheetEditar'),
+    sheetDuplicar: $('sheetDuplicar'),
+    sheetExcluir: $('sheetExcluir'),
+    sheetFechar: $('sheetFechar'),
+    toast: $('toast'),
+    pvNumero: $('pvNumero'),
+    pvValor: $('pvValor'),
+    pvNome: $('pvNome'),
+    pvDocumento: $('pvDocumento'),
+    pvExtenso: $('pvExtenso'),
+    pvDescricao: $('pvDescricao'),
+    pvCidade: $('pvCidade'),
+    pvData: $('pvData'),
+    pvAssinaturaImg: $('pvAssinaturaImg'),
+    pvResponsavel: $('pvResponsavel'),
+    pvRazaoSocial: $('pvRazaoSocial'),
+    pvRodapeInfo: $('pvRodapeInfo')
   };
 
   let valorCentavos = 0;
   let extensoAutoValue = '';
+  let historico = [];          // cache em memória, mais novo primeiro
+  let numeroEmEdicao = null;   // número (int) do recibo já emitido que está aberto no formulário
+  let alterado = false;        // formulário tem mudanças ainda não salvas
+  let reciboAberto = null;     // recibo mostrado na folha de detalhes
 
-  // ---------- Contador sequencial ----------
-  function getContadorAtual() {
-    const v = localStorage.getItem(LS.counter);
-    return v ? parseInt(v, 10) : 1;
-  }
-  function avancarContador() {
-    const proximo = getContadorAtual() + 1;
-    localStorage.setItem(LS.counter, String(proximo));
-    return proximo;
+  // ---------- Numeração ----------
+  function numeroInt(numero) {
+    return parseInt(String(numero).replace(/\D/g, ''), 10) || 0;
   }
   function formatarNumero(n) {
     return '#' + String(n).padStart(4, '0');
+  }
+  function maiorNumeroEmitido() {
+    return historico.reduce((max, r) => Math.max(max, numeroInt(r.numero)), 0);
+  }
+  // Próximo número livre: nunca repete um número que já está no histórico.
+  function proximoNumero() {
+    const v = parseInt(localStorage.getItem(LS.counter) || '1', 10) || 1;
+    return Math.max(v, maiorNumeroEmitido() + 1);
+  }
+  function definirContador(n) {
+    localStorage.setItem(LS.counter, String(n));
+  }
+  function numeroAtual() {
+    return numeroEmEdicao != null ? numeroEmEdicao : proximoNumero();
   }
 
   // ---------- Assinatura ----------
@@ -186,63 +268,38 @@
     }
     const reader = new FileReader();
     reader.onload = (e) => {
-      localStorage.setItem(LS.signature, e.target.result);
+      try {
+        localStorage.setItem(LS.signature, e.target.result);
+      } catch (err) {
+        alert('Imagem grande demais para guardar. Tente uma imagem menor.');
+        return;
+      }
       aplicarAssinatura(e.target.result);
+      marcarAlterado();
     };
     reader.readAsDataURL(file);
   }
 
-  // ---------- Histórico ----------
-  function getHistorico() {
-    const raw = localStorage.getItem(LS.history);
-    return raw ? JSON.parse(raw) : [];
-  }
-  function salvarNoHistorico(recibo) {
-    let hist = getHistorico();
-    const idx = hist.findIndex((r) => r.numero === recibo.numero);
-    if (idx >= 0) hist[idx] = recibo;
-    else hist.unshift(recibo);
-    hist = hist.slice(0, 50);
-    localStorage.setItem(LS.history, JSON.stringify(hist));
-    renderHistorico();
-  }
-  function renderHistorico() {
-    const hist = getHistorico();
-    el.historyList.innerHTML = '';
-    el.historyEmpty.style.display = hist.length ? 'none' : 'block';
-    hist.forEach((r) => {
-      const li = document.createElement('li');
-      li.className = 'history-item';
-      li.innerHTML =
-        '<div class="history-item-main">' +
-        '<span class="history-item-name">' + escapeHtml(r.numero) + ' — ' + escapeHtml(r.nomePagador || 'Sem nome') + '</span>' +
-        '<span class="history-item-meta">' + escapeHtml(r.cidade) + ', ' + escapeHtml(dataPorExtenso(r.data)) + '</span>' +
-        '</div>' +
-        '<span class="history-item-value">' + escapeHtml(formatarMoeda(r.valorCentavos)) + '</span>';
-      li.addEventListener('click', () => carregarDoHistorico(r));
-      el.historyList.appendChild(li);
-    });
-  }
+  // ---------- Utilidades ----------
   function escapeHtml(s) {
     const d = document.createElement('div');
     d.textContent = String(s == null ? '' : s);
     return d.innerHTML;
   }
-  function carregarDoHistorico(r) {
-    el.nomePagador.value = r.nomePagador;
-    el.tipoDocumento.value = r.tipoDocumento || 'CPF';
-    el.numeroDocumento.value = r.numeroDocumento || '';
-    valorCentavos = r.valorCentavos;
-    el.valor.value = formatarCentavos(valorCentavos);
-    el.valorExtenso.value = r.valorExtenso;
-    extensoAutoValue = valorPorExtenso(valorCentavos);
-    el.descricaoServico.value = r.descricaoServico;
-    el.cidade.value = r.cidade;
-    el.dataRecibo.value = r.data;
-    el.nomeResponsavel.value = r.nomeResponsavel;
-    el.numeroReciboAtual = parseInt(r.numero.replace('#', ''), 10);
-    atualizarPreview();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  function normalizar(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+  function dataCurta(iso) {
+    if (!iso) return '—';
+    const [a, m, d] = iso.split('-');
+    return d + '/' + m + '/' + a;
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('is-visible'), 2600);
   }
 
   // ---------- Coleta / montagem ----------
@@ -256,21 +313,13 @@
       descricaoServico: el.descricaoServico.value.trim(),
       cidade: el.cidade.value.trim() || CIDADE_PADRAO,
       data: el.dataRecibo.value,
-      nomeResponsavel: el.nomeResponsavel.value.trim(),
-      assinaturaSrc: getAssinaturaSrc()
+      nomeResponsavel: el.nomeResponsavel.value.trim()
     };
   }
-  function montarReciboObjeto(dados) {
-    return Object.assign({}, dados, {
-      numero: formatarNumero(getContadorAtual()),
-      timestamp: Date.now()
-    });
-  }
 
-  // ---------- Preview ----------
-  function atualizarPreview() {
-    const d = coletarFormulario();
-    el.pvNumero.textContent = String(getContadorAtual()).padStart(4, '0');
+  // ---------- Preview (usado tanto pelo formulário quanto pelo histórico) ----------
+  function renderRecibo(d, numero, assinaturaSrc) {
+    el.pvNumero.textContent = String(numero).padStart(4, '0');
     el.pvValor.textContent = formatarMoeda(d.valorCentavos);
     el.pvNome.textContent = d.nomePagador || '_____________________';
     el.pvDocumento.textContent = clausulaDocumento(d.tipoDocumento, d.numeroDocumento);
@@ -279,7 +328,17 @@
     el.pvCidade.textContent = d.cidade;
     el.pvData.textContent = dataPorExtenso(d.data);
     el.pvResponsavel.textContent = d.nomeResponsavel || 'Nome do responsável';
-    el.numeroReciboDisplay.textContent = formatarNumero(getContadorAtual());
+    el.pvAssinaturaImg.src = assinaturaSrc;
+  }
+
+  function atualizarPreview() {
+    const n = numeroAtual();
+    renderRecibo(coletarFormulario(), n, getAssinaturaSrc());
+    el.numeroReciboDisplay.textContent = formatarNumero(n);
+    const editando = numeroEmEdicao != null;
+    el.editBanner.hidden = !editando;
+    if (editando) el.editBannerNumero.textContent = formatarNumero(numeroEmEdicao);
+    el.btnPdf.textContent = editando ? 'Salvar e gerar PDF' : 'Emitir e gerar PDF';
   }
 
   function renderRodapeEmpresa() {
@@ -287,13 +346,306 @@
     el.pvRodapeInfo.textContent = EMPRESA.telefone;
   }
 
+  function marcarAlterado() {
+    alterado = true;
+    atualizarPreview();
+  }
+
+  // ---------- Histórico ----------
+  function ordenarHistorico() {
+    historico.sort((a, b) => numeroInt(b.numero) - numeroInt(a.numero));
+  }
+
+  async function carregarHistorico() {
+    try {
+      historico = await Store.listar();
+    } catch (err) {
+      historico = [];
+      el.storageAviso.hidden = false;
+      el.storageAviso.textContent = 'Este navegador não permite guardar o histórico. Use o Chrome ou o Safari fora da aba anônima.';
+    }
+    await migrarHistoricoAntigo();
+    ordenarHistorico();
+  }
+
+  // Versão anterior guardava até 50 recibos no localStorage. Move tudo para o IndexedDB.
+  async function migrarHistoricoAntigo() {
+    const raw = localStorage.getItem(LS.history);
+    if (!raw) return;
+    let antigos = [];
+    try { antigos = JSON.parse(raw) || []; } catch (e) { antigos = []; }
+    const existentes = new Set(historico.map((r) => r.numero));
+    const novos = antigos
+      .filter((r) => r && r.numero && !existentes.has(r.numero))
+      .map((r) => {
+        const rec = Object.assign({}, r);
+        if (rec.assinaturaSrc === ASSINATURA_PADRAO_DATA_URI) delete rec.assinaturaSrc;
+        rec.emitidoEm = rec.emitidoEm || rec.timestamp || Date.now();
+        rec.atualizadoEm = rec.atualizadoEm || rec.timestamp || Date.now();
+        delete rec.timestamp;
+        return rec;
+      });
+    try {
+      if (novos.length) await Store.salvarVarios(novos);
+      historico = historico.concat(novos);
+      localStorage.removeItem(LS.history);
+    } catch (e) { /* mantém o antigo se não conseguir migrar */ }
+  }
+
+  function filtrarHistorico(busca) {
+    const q = normalizar(busca).trim();
+    if (!q) return historico;
+    const qDigitos = q.replace(/\D/g, '');
+    return historico.filter((r) => {
+      const texto = normalizar([r.numero, r.nomePagador, r.descricaoServico, r.numeroDocumento, r.nomeResponsavel, dataCurta(r.data)].join(' '));
+      if (texto.includes(q)) return true;
+      if (qDigitos && String(numeroInt(r.numero)) === String(parseInt(qDigitos, 10))) return true;
+      return false;
+    });
+  }
+
+  function chaveMes(iso) {
+    return iso ? iso.slice(0, 7) : 'sem-data';
+  }
+  function rotuloMes(chave) {
+    if (chave === 'sem-data') return 'Sem data';
+    const [a, m] = chave.split('-').map(Number);
+    return capitalizar(MESES[m - 1]) + ' de ' + a;
+  }
+
+  function renderHistorico() {
+    const total = historico.length;
+    el.histCount.textContent = total ? String(total) : '';
+    el.histCount.hidden = !total;
+
+    const lista = filtrarHistorico(el.histBusca.value);
+    el.historyList.innerHTML = '';
+    el.historyEmpty.hidden = lista.length > 0;
+    el.historyEmpty.textContent = total ? 'Nenhum recibo encontrado para essa busca.' : 'Nenhum recibo emitido ainda. Os recibos aparecem aqui assim que você gera o PDF.';
+
+    const soma = lista.reduce((s, r) => s + (r.valorCentavos || 0), 0);
+    el.historyResumo.textContent = lista.length
+      ? lista.length + (lista.length === 1 ? ' recibo' : ' recibos') + ' · ' + formatarMoeda(soma)
+      : '';
+
+    // Agrupa por mês da data do recibo (lista já vem do mais novo para o mais antigo)
+    const grupos = new Map();
+    lista.forEach((r) => {
+      const k = chaveMes(r.data);
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(r);
+    });
+    const chaves = Array.from(grupos.keys()).sort().reverse();
+
+    const frag = document.createDocumentFragment();
+    chaves.forEach((k) => {
+      const itens = grupos.get(k);
+      const somaMes = itens.reduce((s, r) => s + (r.valorCentavos || 0), 0);
+      const h = document.createElement('li');
+      h.className = 'history-month';
+      h.innerHTML = '<span>' + escapeHtml(rotuloMes(k)) + '</span><span>' + escapeHtml(formatarMoeda(somaMes)) + '</span>';
+      frag.appendChild(h);
+
+      itens.forEach((r) => {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'history-item';
+        b.innerHTML =
+          '<span class="history-item-main">' +
+            '<span class="history-item-name">' + escapeHtml(r.nomePagador || 'Sem nome') + '</span>' +
+            '<span class="history-item-meta">' + escapeHtml(r.numero) + ' · ' + escapeHtml(dataCurta(r.data)) +
+              (r.descricaoServico ? ' · ' + escapeHtml(r.descricaoServico) : '') + '</span>' +
+          '</span>' +
+          '<span class="history-item-value">' + escapeHtml(formatarMoeda(r.valorCentavos || 0)) + '</span>';
+        b.addEventListener('click', () => abrirDetalhe(r));
+        li.appendChild(b);
+        frag.appendChild(li);
+      });
+    });
+    el.historyList.appendChild(frag);
+  }
+
+  async function salvarRecibo(recibo) {
+    await Store.salvar(recibo);
+    const idx = historico.findIndex((r) => r.numero === recibo.numero);
+    if (idx >= 0) historico[idx] = recibo; else historico.push(recibo);
+    ordenarHistorico();
+    renderHistorico();
+  }
+
+  // ---------- Folha de detalhes ----------
+  function abrirDetalhe(r) {
+    reciboAberto = r;
+    el.sheetNumero.textContent = 'Recibo ' + r.numero;
+    el.sheetValor.textContent = formatarMoeda(r.valorCentavos || 0);
+    el.sheetNome.textContent = r.nomePagador || 'Sem nome';
+    el.sheetDoc.textContent = r.numeroDocumento ? r.tipoDocumento + ' ' + r.numeroDocumento : '—';
+    el.sheetDescricao.textContent = r.descricaoServico || '—';
+    el.sheetData.textContent = (r.cidade || '') + ', ' + dataPorExtenso(r.data);
+    el.sheetResponsavel.textContent = r.nomeResponsavel || '—';
+    if (typeof el.sheet.showModal === 'function') el.sheet.showModal();
+    else el.sheet.setAttribute('open', '');
+  }
+  function fecharDetalhe() {
+    if (typeof el.sheet.close === 'function') el.sheet.close();
+    else el.sheet.removeAttribute('open');
+  }
+
+  function preencherFormulario(r) {
+    el.nomePagador.value = r.nomePagador || '';
+    el.tipoDocumento.value = r.tipoDocumento || 'CPF';
+    el.numeroDocumento.value = r.numeroDocumento || '';
+    valorCentavos = r.valorCentavos || 0;
+    el.valor.value = valorCentavos ? formatarCentavos(valorCentavos) : '';
+    el.valorExtenso.value = r.valorExtenso || '';
+    extensoAutoValue = valorPorExtenso(valorCentavos);
+    el.descricaoServico.value = r.descricaoServico || '';
+    el.cidade.value = r.cidade || CIDADE_PADRAO;
+    el.nomeResponsavel.value = r.nomeResponsavel || '';
+  }
+
+  function podeDescartar() {
+    return !alterado || confirm('O recibo que está no formulário tem alterações não salvas. Descartar?');
+  }
+
+  // Reimprime um recibo do histórico exatamente como foi emitido.
+  let imprimindoHistorico = false;
+  function imprimirDoHistorico(r) {
+    renderRecibo(r, numeroInt(r.numero), r.assinaturaSrc || ASSINATURA_PADRAO_DATA_URI);
+    imprimindoHistorico = true;
+    fecharDetalhe();
+    // pequeno atraso para o Safari fechar o dialog antes de abrir a impressão
+    setTimeout(() => {
+      window.print();
+      // alguns navegadores móveis não disparam afterprint
+      setTimeout(restaurarDepoisDeImprimir, 1000);
+    }, 150);
+  }
+  function restaurarDepoisDeImprimir() {
+    if (!imprimindoHistorico) return;
+    imprimindoHistorico = false;
+    atualizarPreview();
+  }
+  window.addEventListener('afterprint', restaurarDepoisDeImprimir);
+
+  el.sheetFechar.addEventListener('click', fecharDetalhe);
+  el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) fecharDetalhe(); });
+  el.sheetPdf.addEventListener('click', () => { if (reciboAberto) imprimirDoHistorico(reciboAberto); });
+  el.sheetEditar.addEventListener('click', () => {
+    if (!reciboAberto || !podeDescartar()) return;
+    preencherFormulario(reciboAberto);
+    el.dataRecibo.value = reciboAberto.data || todayISO();
+    numeroEmEdicao = numeroInt(reciboAberto.numero);
+    alterado = false;
+    fecharDetalhe();
+    irPara('emitir');
+    atualizarPreview();
+  });
+  el.sheetDuplicar.addEventListener('click', () => {
+    if (!reciboAberto || !podeDescartar()) return;
+    preencherFormulario(reciboAberto);
+    el.dataRecibo.value = todayISO();
+    numeroEmEdicao = null;
+    alterado = true;
+    fecharDetalhe();
+    irPara('emitir');
+    atualizarPreview();
+    toast('Dados copiados para um novo recibo ' + formatarNumero(proximoNumero()));
+  });
+  el.sheetExcluir.addEventListener('click', async () => {
+    if (!reciboAberto) return;
+    if (!confirm('Excluir o recibo ' + reciboAberto.numero + ' de ' + (reciboAberto.nomePagador || 'sem nome') + '? Isso não pode ser desfeito.')) return;
+    const numero = reciboAberto.numero;
+    await Store.excluir(numero);
+    historico = historico.filter((r) => r.numero !== numero);
+    if (numeroEmEdicao === numeroInt(numero)) { numeroEmEdicao = null; atualizarPreview(); }
+    fecharDetalhe();
+    renderHistorico();
+    toast('Recibo ' + numero + ' excluído');
+  });
+
+  // ---------- Navegação entre abas ----------
+  function irPara(view) {
+    const emitir = view === 'emitir';
+    el.viewEmitir.classList.toggle('is-hidden', !emitir);
+    el.viewHistorico.classList.toggle('is-hidden', emitir);
+    el.tabs.forEach((t) => {
+      const ativo = t.dataset.view === view;
+      t.classList.toggle('is-active', ativo);
+      t.setAttribute('aria-current', ativo ? 'page' : 'false');
+    });
+    if (!emitir) renderHistorico();
+    window.scrollTo({ top: 0 });
+  }
+  el.tabs.forEach((t) => t.addEventListener('click', () => irPara(t.dataset.view)));
+  el.histBusca.addEventListener('input', renderHistorico);
+
+  // ---------- Backup ----------
+  el.btnExportar.addEventListener('click', () => {
+    if (!historico.length) { toast('Ainda não há recibos para exportar'); return; }
+    const dados = {
+      app: 'recibo-translux',
+      versao: 1,
+      exportadoEm: new Date().toISOString(),
+      proximoNumero: proximoNumero(),
+      recibos: historico
+    };
+    const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+    const nome = 'recibos-translux-' + todayISO() + '.json';
+    const file = typeof File === 'function' ? new File([blob], nome, { type: 'application/json' }) : null;
+    // No celular, abre o menu de compartilhar (WhatsApp, Drive, Arquivos...). No computador, baixa o arquivo.
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Backup dos recibos Translux' }).catch(() => {});
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  el.btnImportar.addEventListener('click', () => el.inputImportar.click());
+  el.inputImportar.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dados = JSON.parse(await file.text());
+      const lista = Array.isArray(dados) ? dados : dados.recibos;
+      if (!Array.isArray(lista)) throw new Error('formato');
+      const porNumero = new Map(historico.map((r) => [r.numero, r]));
+      const aGravar = [];
+      lista.forEach((r) => {
+        if (!r || !r.numero) return;
+        const atual = porNumero.get(r.numero);
+        if (!atual || (r.atualizadoEm || 0) > (atual.atualizadoEm || 0)) {
+          aGravar.push(r);
+          porNumero.set(r.numero, r);
+        }
+      });
+      if (aGravar.length) await Store.salvarVarios(aGravar);
+      historico = Array.from(porNumero.values());
+      ordenarHistorico();
+      if (dados.proximoNumero) definirContador(Math.max(proximoNumero(), dados.proximoNumero));
+      renderHistorico();
+      atualizarPreview();
+      toast(aGravar.length ? aGravar.length + ' recibo(s) importado(s)' : 'Nada novo nesse backup');
+    } catch (err) {
+      alert('Não consegui ler esse arquivo. Escolha um backup exportado por este app (.json).');
+    }
+  });
+
   // ---------- Eventos: valor / extenso ----------
   el.valor.addEventListener('input', () => {
     const digitos = el.valor.value.replace(/\D/g, '');
     valorCentavos = digitos === '' ? 0 : parseInt(digitos, 10);
     el.valor.value = digitos === '' ? '' : formatarCentavos(valorCentavos);
     atualizarExtensoAutomatico();
-    atualizarPreview();
+    marcarAlterado();
   });
 
   function atualizarExtensoAutomatico() {
@@ -307,17 +659,12 @@
   el.btnRecalcExtenso.addEventListener('click', () => {
     extensoAutoValue = valorPorExtenso(valorCentavos);
     el.valorExtenso.value = extensoAutoValue;
-    atualizarPreview();
+    marcarAlterado();
   });
 
-  el.valorExtenso.addEventListener('input', atualizarPreview);
-  el.nomePagador.addEventListener('input', atualizarPreview);
-  el.tipoDocumento.addEventListener('change', atualizarPreview);
-  el.numeroDocumento.addEventListener('input', atualizarPreview);
-  el.descricaoServico.addEventListener('input', atualizarPreview);
-  el.cidade.addEventListener('input', atualizarPreview);
-  el.dataRecibo.addEventListener('input', atualizarPreview);
-  el.nomeResponsavel.addEventListener('input', atualizarPreview);
+  [el.valorExtenso, el.nomePagador, el.numeroDocumento, el.descricaoServico, el.cidade, el.dataRecibo, el.nomeResponsavel]
+    .forEach((input) => input.addEventListener('input', marcarAlterado));
+  el.tipoDocumento.addEventListener('change', marcarAlterado);
 
   // ---------- Assinatura: upload / drag&drop ----------
   el.btnTrocarAssinatura.addEventListener('click', () => el.inputAssinatura.click());
@@ -342,24 +689,44 @@
   });
 
   // ---------- Ações principais ----------
-  function temDadosPreenchidos(d) {
-    return Boolean(d.nomePagador || d.valorCentavos > 0 || d.descricaoServico);
-  }
-
-  function salvarRascunhoAtual() {
+  el.btnPdf.addEventListener('click', async () => {
     const d = coletarFormulario();
-    if (temDadosPreenchidos(d)) salvarNoHistorico(montarReciboObjeto(d));
-    return d;
-  }
+    if (!d.nomePagador || d.valorCentavos <= 0) {
+      toast('Preencha pelo menos o nome de quem pagou e o valor');
+      (d.nomePagador ? el.valor : el.nomePagador).focus();
+      return;
+    }
+    const editando = numeroEmEdicao != null;
+    const n = numeroAtual();
+    const numero = formatarNumero(n);
+    const anterior = historico.find((r) => r.numero === numero);
+    const assinatura = getAssinaturaSrc();
+    const recibo = Object.assign({}, d, {
+      numero: numero,
+      emitidoEm: anterior ? anterior.emitidoEm : Date.now(),
+      atualizadoEm: Date.now()
+    });
+    if (assinatura !== ASSINATURA_PADRAO_DATA_URI) recibo.assinaturaSrc = assinatura;
 
-  el.btnPdf.addEventListener('click', () => {
-    salvarRascunhoAtual();
-    window.print();
+    try {
+      await salvarRecibo(recibo);
+    } catch (err) {
+      alert('Não foi possível salvar o recibo no histórico deste aparelho. O PDF será gerado mesmo assim.');
+    }
+    if (!editando) definirContador(n + 1);
+    // A partir daqui o formulário está "editando" o recibo emitido: correções
+    // feitas agora atualizam o mesmo número em vez de criar outro.
+    numeroEmEdicao = n;
+    alterado = false;
+    atualizarPreview();
+    toast((editando ? 'Recibo ' + numero + ' atualizado' : 'Recibo ' + numero + ' salvo no histórico'));
+    setTimeout(() => window.print(), 300);
   });
 
   el.btnNovo.addEventListener('click', () => {
-    salvarRascunhoAtual();
-    avancarContador();
+    if (!podeDescartar()) return;
+    numeroEmEdicao = null;
+    alterado = false;
 
     el.nomePagador.value = '';
     el.tipoDocumento.value = 'CPF';
@@ -372,11 +739,19 @@
     el.dataRecibo.value = todayISO();
 
     atualizarPreview();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     el.nomePagador.focus();
   });
 
+  $('editBannerNovo').addEventListener('click', () => el.btnNovo.click());
+
+  // Avisa antes de fechar a aba com recibo preenchido e não salvo
+  window.addEventListener('beforeunload', (e) => {
+    if (alterado) { e.preventDefault(); e.returnValue = ''; }
+  });
+
   // ---------- Inicialização ----------
-  function init() {
+  async function init() {
     document.querySelectorAll('.appbar-logo, .receipt-logo').forEach((img) => {
       img.src = LOGO_DATA_URI;
     });
@@ -384,6 +759,14 @@
     el.dataRecibo.value = todayISO();
     aplicarAssinatura(getAssinaturaSrc());
     renderRodapeEmpresa();
+    atualizarPreview();
+
+    // Pede ao navegador para não apagar os dados do app por falta de espaço
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    await carregarHistorico();
     renderHistorico();
     atualizarPreview();
   }

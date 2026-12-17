@@ -23,9 +23,26 @@
   <span class="appbar-title">Recibos</span>
 </header>
 
-<main class="layout">
+<nav class="tabbar no-print" aria-label="Seções">
+  <button type="button" class="tab is-active" data-view="emitir" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    <span>Emitir</span>
+  </button>
+  <button type="button" class="tab" data-view="historico" aria-current="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+    <span>Histórico</span>
+    <span class="tab-badge" id="histCount" hidden></span>
+  </button>
+</nav>
+
+<main class="layout" id="viewEmitir">
 
   <section class="panel form-panel no-print">
+    <div class="edit-banner" id="editBanner" hidden>
+      <span>Recibo <strong id="editBannerNumero"></strong> já emitido. Correções feitas agora atualizam este mesmo recibo.</span>
+      <button type="button" class="link-btn" id="editBannerNovo">Começar um novo</button>
+    </div>
+
     <form id="reciboForm" autocomplete="off">
 
       <div class="field">
@@ -102,17 +119,12 @@
       </div>
 
       <div class="actions">
-        <button type="button" id="btnPdf" class="btn btn-primary">Gerar PDF</button>
-        <button type="button" id="btnNovo" class="btn btn-ghost">Novo Recibo</button>
+        <button type="button" id="btnPdf" class="btn btn-primary">Emitir e gerar PDF</button>
+        <button type="button" id="btnNovo" class="btn btn-ghost">Novo recibo</button>
       </div>
-      <p class="hint actions-hint">Na janela que abrir, escolha "Salvar como PDF" em Destino.</p>
+      <p class="hint actions-hint">O recibo fica salvo no Histórico. Na janela que abrir, escolha "Salvar como PDF".</p>
     </form>
 
-    <section class="history">
-      <h2>Histórico de recibos</h2>
-      <p class="history-empty" id="historyEmpty">Nenhum recibo emitido ainda.</p>
-      <ul id="historyList" class="history-list"></ul>
-    </section>
   </section>
 
   <section class="panel preview-panel">
@@ -147,6 +159,54 @@
   </section>
 
 </main>
+
+<section class="history-view no-print is-hidden" id="viewHistorico" aria-labelledby="histTitulo">
+  <div class="history-head">
+    <h1 id="histTitulo">Histórico de recibos</h1>
+    <p class="history-resumo" id="historyResumo"></p>
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" id="histBusca" placeholder="Buscar nome, nº, serviço ou data" aria-label="Buscar recibos" enterkeyhint="search">
+  </div>
+  <p class="storage-aviso" id="storageAviso" hidden></p>
+  <p class="history-empty" id="historyEmpty" hidden></p>
+  <ul id="historyList" class="history-list"></ul>
+
+  <div class="backup">
+    <h2>Backup</h2>
+    <p class="hint">Os recibos ficam guardados neste aparelho. Exporte um backup de vez em quando e guarde no Drive ou no WhatsApp; para passar para outro celular, use Importar.</p>
+    <div class="backup-actions">
+      <button type="button" class="btn btn-secondary" id="btnExportar">Exportar backup</button>
+      <button type="button" class="btn btn-secondary" id="btnImportar">Importar backup</button>
+      <input type="file" id="inputImportar" accept="application/json,.json" hidden>
+    </div>
+  </div>
+</section>
+
+<dialog class="sheet no-print" id="reciboSheet" aria-labelledby="sheetNumero">
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="sheetNumero">Recibo</h2>
+    <button type="button" class="sheet-close" id="sheetFechar" aria-label="Fechar">&times;</button>
+  </div>
+  <p class="sheet-valor" id="sheetValor"></p>
+  <dl class="sheet-dados">
+    <div><dt>Pagador</dt><dd id="sheetNome"></dd></div>
+    <div><dt>Documento</dt><dd id="sheetDoc"></dd></div>
+    <div><dt>Serviço</dt><dd id="sheetDescricao"></dd></div>
+    <div><dt>Data</dt><dd id="sheetData"></dd></div>
+    <div><dt>Responsável</dt><dd id="sheetResponsavel"></dd></div>
+  </dl>
+  <div class="sheet-actions">
+    <button type="button" class="btn btn-primary" id="sheetPdf">Gerar PDF de novo</button>
+    <button type="button" class="btn btn-secondary" id="sheetEditar">Corrigir</button>
+    <button type="button" class="btn btn-secondary" id="sheetDuplicar">Usar como modelo</button>
+    <button type="button" class="btn btn-danger" id="sheetExcluir">Excluir</button>
+  </div>
+</dialog>
+
+<div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
 
 <script src="script.js"></script>
 </body>
