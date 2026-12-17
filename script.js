@@ -16,7 +16,7 @@
 
   // Endereço do App da Web do Google Apps Script ligado à planilha de recibos
   // (veja apps-script/LEIAME.md). Vazio = cada aparelho pede o endereço na aba Histórico.
-  const PLANILHA_URL = '';
+  const PLANILHA_URL = 'https://script.google.com/macros/s/AKfycbwnhMoRsL9gDU-cqqH2W9Z4GslAqcpZu3FeWp5y0_p5orAYC-Adv-17GiQewLebSwVt/exec';
 
   const LS = {
     counter: 'translux_recibo_contador',
