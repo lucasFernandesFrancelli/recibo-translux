@@ -464,6 +464,7 @@
     } else {
       el.nuvemStatus.textContent = 'Conectado.';
     }
+    document.getElementById('backupSecao').hidden = ativa;
     el.backupTexto.textContent = ativa
       ? 'Os recibos ficam na planilha e este aparelho guarda uma cópia. O backup em arquivo é opcional.'
       : 'Os recibos ficam guardados neste aparelho. Exporte um backup de vez em quando e guarde no Drive ou no WhatsApp; para passar para outro celular, use Importar.';

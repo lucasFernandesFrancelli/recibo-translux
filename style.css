@@ -494,7 +494,7 @@ input[type="url"]:focus, input[type="password"]:focus {
   box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.18);
 }
 .btn:disabled { opacity: 0.6; cursor: wait; }
-.btn[hidden] { display: none; }
+.btn[hidden], .backup[hidden] { display: none; }
 
 .backup {
   margin-top: 32px;
