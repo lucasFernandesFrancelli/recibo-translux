@@ -116,6 +116,7 @@
       <div class="field">
         <label>Número do recibo</label>
         <div class="receipt-number-display" id="numeroReciboDisplay">#0001</div>
+        <span class="hint numero-hint" id="numeroHint" hidden>Número confirmado pela planilha ao emitir.</span>
       </div>
 
       <div class="actions">
@@ -173,9 +174,29 @@
   <p class="history-empty" id="historyEmpty" hidden></p>
   <ul id="historyList" class="history-list"></ul>
 
+  <div class="nuvem">
+    <h2>Planilha compartilhada</h2>
+    <p class="nuvem-status" id="nuvemStatus" role="status"></p>
+    <div class="nuvem-form" id="nuvemForm">
+      <div class="field" id="nuvemCampoUrl">
+        <label for="nuvemUrl">Endereço do script da planilha</label>
+        <input type="url" id="nuvemUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="nuvemPin">PIN dos donos</label>
+        <input type="password" id="nuvemPin" inputmode="numeric" autocomplete="off" placeholder="PIN definido na planilha">
+      </div>
+      <button type="button" class="btn btn-primary" id="btnConectar">Conectar</button>
+    </div>
+    <div class="backup-actions">
+      <button type="button" class="btn btn-secondary" id="btnAtualizar" hidden>Atualizar agora</button>
+      <button type="button" class="btn btn-ghost" id="btnDesconectar" hidden>Desconectar</button>
+    </div>
+  </div>
+
   <div class="backup">
     <h2>Backup</h2>
-    <p class="hint">Os recibos ficam guardados neste aparelho. Exporte um backup de vez em quando e guarde no Drive ou no WhatsApp; para passar para outro celular, use Importar.</p>
+    <p class="hint" id="backupTexto"></p>
     <div class="backup-actions">
       <button type="button" class="btn btn-secondary" id="btnExportar">Exportar backup</button>
       <button type="button" class="btn btn-secondary" id="btnImportar">Importar backup</button>

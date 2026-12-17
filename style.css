@@ -462,6 +462,40 @@ body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
   white-space: nowrap;
 }
 
+.nuvem {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.nuvem h2 {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--navy);
+  margin: 0 0 6px;
+}
+.nuvem-status { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 12px; line-height: 1.5; }
+.nuvem-status.is-erro { color: #B42318; }
+.nuvem-form[hidden], .numero-hint[hidden], .field[hidden] { display: none; }
+.nuvem-form .btn { width: 100%; }
+.numero-hint { display: block; margin-top: 6px; }
+input[type="url"], input[type="password"] {
+  width: 100%;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--text);
+}
+input[type="url"]:focus, input[type="password"]:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.18);
+}
+.btn:disabled { opacity: 0.6; cursor: wait; }
+.btn[hidden] { display: none; }
+
 .backup {
   margin-top: 32px;
   padding-top: 18px;

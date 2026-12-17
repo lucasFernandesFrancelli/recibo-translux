@@ -14,10 +14,16 @@
 
   const CIDADE_PADRAO = 'Indaiatuba';
 
+  // Endereço do App da Web do Google Apps Script ligado à planilha de recibos
+  // (veja apps-script/LEIAME.md). Vazio = cada aparelho pede o endereço na aba Histórico.
+  const PLANILHA_URL = '';
+
   const LS = {
     counter: 'translux_recibo_contador',
     signature: 'translux_assinatura',
-    history: 'translux_historico'
+    history: 'translux_historico',
+    planilhaUrl: 'translux_planilha_url',
+    pin: 'translux_pin'
   };
 
   // ---------- Número por extenso (PT-BR) ----------
@@ -158,9 +164,42 @@
       listar: () => tx('readonly', (os) => os.getAll()).then((lista) => lista || []),
       salvar: (recibo) => tx('readwrite', (os) => os.put(recibo)),
       salvarVarios: (lista) => tx('readwrite', (os) => { lista.forEach((r) => os.put(r)); }),
-      excluir: (numero) => tx('readwrite', (os) => os.delete(numero))
+      excluir: (numero) => tx('readwrite', (os) => os.delete(numero)),
+      substituirTudo: (lista) => tx('readwrite', (os) => { os.clear(); lista.forEach((r) => os.put(r)); })
     };
   })();
+
+  // ---------- Planilha Google (fonte oficial quando conectada) ----------
+  const Nuvem = {
+    url: () => (localStorage.getItem(LS.planilhaUrl) || PLANILHA_URL).trim(),
+    pin: () => localStorage.getItem(LS.pin) || '',
+    ativa() { return Boolean(this.url() && this.pin()); },
+    async chamar(acao, dados, cred) {
+      const url = cred ? cred.url : this.url();
+      const pin = cred ? cred.pin : this.pin();
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+      let resp;
+      try {
+        // corpo text/plain para o Apps Script aceitar sem pré-verificação de CORS
+        resp = await fetch(url, {
+          method: 'POST',
+          body: JSON.stringify(Object.assign({ pin: pin, acao: acao }, dados || {})),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+      } catch (e) {
+        throw new Error('Sem conexão com a planilha. Verifique a internet e tente de novo.');
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      let json;
+      try { json = await resp.json(); } catch (e) {
+        throw new Error('A planilha não respondeu como esperado. Confira o endereço do script.');
+      }
+      if (!json.ok) throw new Error(json.erro || 'Erro na planilha');
+      return json;
+    }
+  };
 
   // ---------- Referências DOM ----------
   const $ = (id) => document.getElementById(id);
@@ -196,6 +235,16 @@
     btnImportar: $('btnImportar'),
     inputImportar: $('inputImportar'),
     storageAviso: $('storageAviso'),
+    numeroHint: $('numeroHint'),
+    backupTexto: $('backupTexto'),
+    nuvemStatus: $('nuvemStatus'),
+    nuvemForm: $('nuvemForm'),
+    nuvemCampoUrl: $('nuvemCampoUrl'),
+    nuvemUrl: $('nuvemUrl'),
+    nuvemPin: $('nuvemPin'),
+    btnConectar: $('btnConectar'),
+    btnDesconectar: $('btnDesconectar'),
+    btnAtualizar: $('btnAtualizar'),
     sheet: $('reciboSheet'),
     sheetNumero: $('sheetNumero'),
     sheetValor: $('sheetValor'),
@@ -243,6 +292,8 @@
   }
   // Próximo número livre: nunca repete um número que já está no histórico.
   function proximoNumero() {
+    // Com a planilha, o número oficial é dado por ela na hora de emitir; aqui é só uma prévia.
+    if (Nuvem.ativa()) return maiorNumeroEmitido() + 1;
     const v = parseInt(localStorage.getItem(LS.counter) || '1', 10) || 1;
     return Math.max(v, maiorNumeroEmitido() + 1);
   }
@@ -338,7 +389,8 @@
     const editando = numeroEmEdicao != null;
     el.editBanner.hidden = !editando;
     if (editando) el.editBannerNumero.textContent = formatarNumero(numeroEmEdicao);
-    el.btnPdf.textContent = editando ? 'Salvar e gerar PDF' : 'Emitir e gerar PDF';
+    if (!el.btnPdf.disabled) el.btnPdf.textContent = editando ? 'Salvar e gerar PDF' : 'Emitir e gerar PDF';
+    el.numeroHint.hidden = editando || !Nuvem.ativa();
   }
 
   function renderRodapeEmpresa() {
@@ -367,6 +419,109 @@
     await migrarHistoricoAntigo();
     ordenarHistorico();
   }
+
+  // Busca a lista oficial na planilha e atualiza a cópia guardada no aparelho.
+  let sincronizando = null;
+  function sincronizar() {
+    if (!Nuvem.ativa()) { renderNuvem(); return Promise.resolve(); }
+    if (sincronizando) return sincronizando;
+    el.nuvemStatus.textContent = 'Atualizando a partir da planilha…';
+    sincronizando = (async () => {
+      try {
+        const resp = await Nuvem.chamar('listar');
+        historico = resp.recibos || [];
+        ordenarHistorico();
+        try { await Store.substituirTudo(historico); } catch (e) { /* cópia local é opcional */ }
+        ultimaSync = new Date();
+        erroSync = '';
+      } catch (err) {
+        erroSync = err.message;
+      } finally {
+        sincronizando = null;
+        renderNuvem();
+        renderHistorico();
+        atualizarPreview();
+      }
+    })();
+    return sincronizando;
+  }
+  let ultimaSync = null;
+  let erroSync = '';
+
+  function renderNuvem() {
+    const ativa = Nuvem.ativa();
+    el.nuvemForm.hidden = ativa;
+    el.btnDesconectar.hidden = !ativa;
+    el.btnAtualizar.hidden = !ativa;
+    el.nuvemCampoUrl.hidden = Boolean(PLANILHA_URL);
+    el.nuvemStatus.classList.toggle('is-erro', Boolean(ativa && erroSync));
+    if (!ativa) {
+      el.nuvemStatus.textContent = 'Não conectado. Os recibos estão só neste aparelho.';
+    } else if (erroSync) {
+      el.nuvemStatus.textContent = erroSync + ' Mostrando a cópia guardada neste aparelho.';
+    } else if (ultimaSync) {
+      el.nuvemStatus.textContent = 'Conectado. Atualizado às ' + ultimaSync.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.';
+    } else {
+      el.nuvemStatus.textContent = 'Conectado.';
+    }
+    el.backupTexto.textContent = ativa
+      ? 'Os recibos ficam na planilha e este aparelho guarda uma cópia. O backup em arquivo é opcional.'
+      : 'Os recibos ficam guardados neste aparelho. Exporte um backup de vez em quando e guarde no Drive ou no WhatsApp; para passar para outro celular, use Importar.';
+  }
+
+  function mesmoRecibo(a, b) {
+    return normalizar(a.nomePagador) === normalizar(b.nomePagador) && Number(a.valorCentavos) === Number(b.valorCentavos);
+  }
+
+  async function conectarPlanilha() {
+    const url = (PLANILHA_URL || el.nuvemUrl.value).trim();
+    const pin = el.nuvemPin.value.trim();
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { toast('Cole o endereço do App da Web (começa com https://script.google.com/)'); el.nuvemUrl.focus(); return; }
+    if (!pin) { toast('Digite o PIN da planilha'); el.nuvemPin.focus(); return; }
+    const cred = { url: url, pin: pin };
+    el.btnConectar.disabled = true;
+    el.btnConectar.textContent = 'Conectando…';
+    try {
+      const remotos = (await Nuvem.chamar('listar', null, cred)).recibos || [];
+      const porNumero = new Map(remotos.map((r) => [numeroInt(r.numero), r]));
+      const enviar = [], conflitos = [];
+      historico.forEach((r) => {
+        const outro = porNumero.get(numeroInt(r.numero));
+        if (!outro) enviar.push(r);
+        else if (!mesmoRecibo(r, outro)) conflitos.push(r.numero);
+      });
+      if (conflitos.length && !confirm(
+        'Os recibos ' + conflitos.join(', ') + ' deste aparelho têm o mesmo número de outros recibos que já estão na planilha. ' +
+        'Eles não serão enviados e vão sair do histórico deste aparelho.\n\nSe quiser guardá-los, toque em Cancelar e use "Exportar backup" antes.\n\nConectar mesmo assim?')) return;
+      if (enviar.length) {
+        const r = await Nuvem.chamar('importar', { recibos: enviar }, cred);
+        toast(r.importados.length + ' recibo(s) deste aparelho enviados para a planilha');
+      }
+      localStorage.setItem(LS.planilhaUrl, url);
+      localStorage.setItem(LS.pin, pin);
+      el.nuvemPin.value = '';
+      await sincronizar();
+      if (!enviar.length) toast('Planilha conectada');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      el.btnConectar.disabled = false;
+      el.btnConectar.textContent = 'Conectar';
+    }
+  }
+
+  el.btnConectar.addEventListener('click', conectarPlanilha);
+  el.btnAtualizar.addEventListener('click', () => sincronizar());
+  el.btnDesconectar.addEventListener('click', () => {
+    if (!confirm('Desconectar este aparelho da planilha? Os recibos continuam na planilha; aqui fica só a cópia atual.')) return;
+    localStorage.removeItem(LS.pin);
+    if (!PLANILHA_URL) localStorage.removeItem(LS.planilhaUrl);
+    // continua a numeração local a partir do maior número conhecido
+    definirContador(maiorNumeroEmitido() + 1);
+    erroSync = '';
+    renderNuvem();
+    atualizarPreview();
+  });
 
   // Versão anterior guardava até 50 recibos no localStorage. Move tudo para o IndexedDB.
   async function migrarHistoricoAntigo() {
@@ -557,7 +712,10 @@
     if (!reciboAberto) return;
     if (!confirm('Excluir o recibo ' + reciboAberto.numero + ' de ' + (reciboAberto.nomePagador || 'sem nome') + '? Isso não pode ser desfeito.')) return;
     const numero = reciboAberto.numero;
-    await Store.excluir(numero);
+    if (Nuvem.ativa()) {
+      try { await Nuvem.chamar('excluir', { numero: numero }); } catch (err) { alert(err.message); return; }
+    }
+    try { await Store.excluir(numero); } catch (e) { /* cópia local */ }
     historico = historico.filter((r) => r.numero !== numero);
     if (numeroEmEdicao === numeroInt(numero)) { numeroEmEdicao = null; atualizarPreview(); }
     fecharDetalhe();
@@ -575,7 +733,7 @@
       t.classList.toggle('is-active', ativo);
       t.setAttribute('aria-current', ativo ? 'page' : 'false');
     });
-    if (!emitir) renderHistorico();
+    if (!emitir) { renderHistorico(); renderNuvem(); sincronizar(); }
     window.scrollTo({ top: 0 });
   }
   el.tabs.forEach((t) => t.addEventListener('click', () => irPara(t.dataset.view)));
@@ -617,6 +775,12 @@
       const dados = JSON.parse(await file.text());
       const lista = Array.isArray(dados) ? dados : dados.recibos;
       if (!Array.isArray(lista)) throw new Error('formato');
+      if (Nuvem.ativa()) {
+        const r = await Nuvem.chamar('importar', { recibos: lista });
+        await sincronizar();
+        toast(r.importados.length + ' enviado(s) para a planilha' + (r.conflitos.length ? '; ' + r.conflitos.length + ' com número já usado ficaram de fora' : ''));
+        return;
+      }
       const porNumero = new Map(historico.map((r) => [r.numero, r]));
       const aGravar = [];
       lista.forEach((r) => {
@@ -635,7 +799,7 @@
       atualizarPreview();
       toast(aGravar.length ? aGravar.length + ' recibo(s) importado(s)' : 'Nada novo nesse backup');
     } catch (err) {
-      alert('Não consegui ler esse arquivo. Escolha um backup exportado por este app (.json).');
+      alert(err.message && err.message !== 'formato' && !(err instanceof SyntaxError) ? err.message : 'Não consegui ler esse arquivo. Escolha um backup exportado por este app (.json).');
     }
   });
 
@@ -708,18 +872,35 @@
     });
     if (assinatura !== ASSINATURA_PADRAO_DATA_URI) recibo.assinaturaSrc = assinatura;
 
-    try {
-      await salvarRecibo(recibo);
-    } catch (err) {
-      alert('Não foi possível salvar o recibo no histórico deste aparelho. O PDF será gerado mesmo assim.');
+    let salvo = recibo;
+    if (Nuvem.ativa()) {
+      // A planilha dá o número oficial, assim dois celulares nunca usam o mesmo.
+      el.btnPdf.disabled = true;
+      el.btnPdf.textContent = 'Salvando na planilha…';
+      try {
+        const resp = await Nuvem.chamar(editando ? 'salvar' : 'emitir', { recibo: recibo });
+        salvo = resp.recibo;
+      } catch (err) {
+        alert(err.message + '\n\nO recibo não foi emitido.');
+        return;
+      } finally {
+        el.btnPdf.disabled = false;
+      }
+      try { await salvarRecibo(salvo); } catch (e) { /* cópia local é opcional */ }
+    } else {
+      try {
+        await salvarRecibo(salvo);
+      } catch (err) {
+        alert('Não foi possível salvar o recibo no histórico deste aparelho. O PDF será gerado mesmo assim.');
+      }
+      if (!editando) definirContador(n + 1);
     }
-    if (!editando) definirContador(n + 1);
     // A partir daqui o formulário está "editando" o recibo emitido: correções
     // feitas agora atualizam o mesmo número em vez de criar outro.
-    numeroEmEdicao = n;
+    numeroEmEdicao = numeroInt(salvo.numero);
     alterado = false;
     atualizarPreview();
-    toast((editando ? 'Recibo ' + numero + ' atualizado' : 'Recibo ' + numero + ' salvo no histórico'));
+    toast(editando ? 'Recibo ' + salvo.numero + ' atualizado' : 'Recibo ' + salvo.numero + ' salvo no histórico');
     setTimeout(() => window.print(), 300);
   });
 
@@ -768,7 +949,9 @@
 
     await carregarHistorico();
     renderHistorico();
+    renderNuvem();
     atualizarPreview();
+    sincronizar();
   }
 
   init();
